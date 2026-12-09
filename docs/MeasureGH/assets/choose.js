@@ -1,14 +1,14 @@
-const BASE='/MeasureGH/';let CATALOG=[];
-async function loadCatalog(){if(CATALOG.length)return CATALOG;CATALOG=await fetch(BASE+'assets/catalog.json').then(r=>r.json());return CATALOG}
+const BASE='/MeasureGH/';let CATALOG=[];let activeTranslationLanguage='';
+async function loadCatalog(){if(CATALOG.length)return CATALOG;CATALOG=await fetch(BASE+'assets/catalog.json',{cache:'no-cache'}).then(r=>r.json());return CATALOG}
 function esc(s){return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
-function typeLabel(o){return {'Instruments':'Instrument','Assessments & monitoring approaches':'Assessment / monitoring approach','Indicators & metrics':'Indicator / metric'}[o.approach]||o.approach||'Measurement option'}
+function typeLabel(o){if(o.screeningRole==='Introductory questions')return 'Introductory question';if(o.screeningRole==='Population survey probes')return 'Population survey probe';return {'Instruments':'Instrument','Assessments & monitoring approaches':'Assessment / monitoring approach','Indicators & metrics':'Indicator / metric'}[o.approach]||o.approach||'Measurement option'}
 function card(o){
  const href=o.href||`${BASE}measure/${o.slug}/`;
  const isFamily=o.entityType==='group',groupedIndicator=o.groupKind==='indicator_group';
  const scopeLabel=o.measurementScope==='GAMBLING_FOCUSED'?'Gambling-focused':o.measurementScope==='BROADER'?'Broader measure':'';
  const impact=o.academicImpact;
  const citations=impact?`<div class="result-attribute"><strong>Citations:</strong> <span title="${esc([impact.database,impact.retrievedDate?`retrieved ${impact.retrievedDate}`:''].filter(Boolean).join(' · '))}">${impact.count==null?'Not available':Number(impact.count).toLocaleString('en-GB')}</span>${impact.attributedForm&&impact.count!=null?` <span class="result-attribution">(${esc(impact.attributedForm)})</span>`:''}</div>`:'';
- return `<a class="result-card" data-citations="${impact?.count??''}" href="${esc(href)}"><h2>${isFamily?`<span class="family-marker">${groupedIndicator?'Group':'Family'}</span> `:''}${esc(o.name)}${o.acronym?` <span class="small-note">(${esc(o.acronym)})</span>`:''}</h2><p>${esc(o.primaryConstruct||o.subtype||o.approach)}</p><div class="result-meta"><div class="result-attribute"><strong>Collection:</strong> ${esc(scopeLabel)}</div><div class="result-attribute"><strong>Type:</strong> ${isFamily?`Related ${groupedIndicator?'indicators':'measures'} (${(o.memberOptions||[]).length} options)` :esc(typeLabel(o))}</div>${citations}</div></a>`
+ return `<a class="result-card" data-citations="${impact?.count??''}" href="${esc(href)}"><h2>${isFamily?`<span class="family-marker">${groupedIndicator?'Group':'Family'}</span> `:''}${esc(o.name)}${o.acronym?` <span class="small-note">(${esc(o.acronym)})</span>`:''}</h2><p>${esc(o.primaryConstruct||o.subtype||o.approach)}</p><div class="result-meta"><div class="result-attribute"><strong>Collection:</strong> ${esc(scopeLabel)}</div><div class="result-attribute"><strong>Type:</strong> ${isFamily?`Related ${groupedIndicator?'indicators':'measures'} (${(o.memberOptions||[]).length} options)` :esc(typeLabel(o))}</div>${citations}${activeTranslationLanguage&&(o.translationLanguages||[]).includes(activeTranslationLanguage)?`<div class="result-attribute"><strong>Translation:</strong> ${esc(activeTranslationLanguage)}</div>`:''}</div></a>`
 }
 function familyCard(o){
  const n=o.matchingCount||(o.memberOptions||[]).length,groupedIndicator=o.groupKind==='indicator_group';
@@ -84,7 +84,26 @@ function saveDiscoveryState(view,state){
  if(typeof history==='undefined')return;
  try{history.replaceState({...history.state,measureGHDiscovery:{view,...state}},'')}catch(e){/* Filtering still works if browser history is restricted. */}
 }
+// Count only selections that the Clear filters action actually clears.
+function showClearState(button,count){
+ if(!button)return;
+ button.classList.toggle('has-filters',count>0);
+ button.textContent=count?`Clear filters (${count} active)`:'Clear filters';
+}
 function savedVisible(value){return Number.isSafeInteger(value)&&value>=60?Math.min(value,600):60;}
+function translationChoices(all){return [...new Set(exactFormOptions(all).flatMap(o=>o.translationLanguages||[]))].sort((a,b)=>a.localeCompare(b,'en'));}
+function languageMatches(o,lang){return !lang||(o.translationLanguages||[]).includes(lang);}
+function drawLanguages(select,languages,forms,lang){
+ if(!select)return;
+ const counts=new Map();for(const o of forms)for(const l of o.translationLanguages||[])counts.set(l,(counts.get(l)||0)+1);
+ select.innerHTML='<option value="">Any language</option>'+languages.map(l=>`<option value="${esc(l)}">${esc(l)} (${counts.get(l)||0})</option>`).join('');
+ select.value=languages.includes(lang)?lang:'';
+}
+function updateLanguageURL(lang,scope){
+ if(typeof history==='undefined'||typeof location.href!=='string')return;
+ try{const url=new URL(location.href);if(lang){url.searchParams.set('language',lang);url.searchParams.set('scope',scope)}else if(url.searchParams.has('language')){url.searchParams.delete('language');url.searchParams.set('scope',scope)}else return;
+ if(url.href!==location.href)history.replaceState(history.state,'',url.href)}catch(e){}
+}
 
 const selected={topic:new Set(),approach:new Set(),source:new Set(),population:new Set(),recall:new Set()};
 const labels={topic:'Any topic',approach:'Any way to measure',source:'Any information source',population:'Any population or setting',recall:'Any recall or observation period'};
@@ -100,8 +119,12 @@ function matches(o,key){const wanted=[...selected[key]];return !wanted.length||w
 (async()=>{
  const all=(await loadCatalog()).filter(o=>o.chooser!==false);
  const taxonomy=await fetch('/MeasureGH/assets/discovery-taxonomy.json').then(r=>r.json());
- const saved=readDiscoveryState('choose');
- const scope=document.querySelector('#chooseScope');scope.value=['GAMBLING_FOCUSED','BROADER','ALL'].includes(saved?.scope)?saved.scope:'GAMBLING_FOCUSED';
+ const saved=readDiscoveryState('choose'),params=new URLSearchParams(location.search);
+ const language=document.querySelector('#chooseLanguage'),languages=translationChoices(all);
+ const initialLanguage=saved?.language??params.get('language')??'';
+ let lang=languages.includes(initialLanguage)?initialLanguage:'';
+ const initialScope=saved?.scope??params.get('scope');
+ const scope=document.querySelector('#chooseScope');scope.value=['GAMBLING_FOCUSED','BROADER','ALL'].includes(initialScope)?initialScope:'GAMBLING_FOCUSED';
  const results=document.querySelector('#chooseResults'),count=document.querySelector('#chooseCount'),more=document.querySelector('#chooseMore'),sort=document.querySelector('#chooseSort');let visible=savedVisible(saved?.visible);
  if(sort)sort.value=saved?.sort==='most-cited'?'most-cited':'default';
  function activeOptions(){return displayOptions(all,scope.value,false)}
@@ -115,14 +138,19 @@ function matches(o,key){const wanted=[...selected[key]];return !wanted.length||w
  function drawSelected(key){const holder=document.querySelector(`[data-selected="${key}"]`),detail=document.querySelector(`details[data-key="${key}"]`),summary=detail.querySelector('summary'),vals=[...selected[key]];holder.innerHTML=vals.map(v=>`<button type="button" class="choice-chip" data-remove="${esc(key)}" data-value="${esc(v)}">${esc(displayLabel(key,v))}</button>`).join('');summary.textContent=vals.length===1?displayLabel(key,vals[0]):(vals.length?`${vals.length} selected`:labels[key])}
  function render(reset=false){
   if(reset)visible=60;
-  const narrowed=Object.values(selected).some(s=>s.size>0);
-  let rows=displayOptions(all,scope.value,narrowed).filter(o=>Object.keys(selected).every(k=>matches(o,k)));
+  const narrowed=Boolean(lang)||Object.values(selected).some(s=>s.size>0);
+  showClearState(document.querySelector('#resetFilters'),Number(Boolean(lang))+Object.values(selected).reduce((n,s)=>n+s.size,0));
+  activeTranslationLanguage=lang;
+  const facetMatches=o=>Object.keys(selected).every(k=>matches(o,k));
+  drawLanguages(language,languages,exactFormOptions(all).filter(o=>(scope.value==='ALL'||o.measurementScope===scope.value)&&facetMatches(o)),lang);
+  let rows=displayOptions(all,scope.value,narrowed).filter(o=>facetMatches(o)&&languageMatches(o,lang));
   rows=orderedCollectionRows(rows,scope.value,sort?.value==='most-cited');
   count.textContent=`${rows.length} option${rows.length===1?'':'s'} match`;
   const shown=pageRows(rows,scope.value,visible),cards=groupedCards(shown,scope.value);
   results.innerHTML=cards?(scope.value==='ALL'?cards:`<div class="result-grid">${cards}</div>`):'<p class="empty">No matching options. Try changing the collection or removing a filter.</p>';
   more.hidden=shown.length>=rows.length;more.textContent=`Show more results (${shown.length} of ${rows.length})`;
-  saveDiscoveryState('choose',{scope:scope.value,sort:sort?.value,visible,selected:Object.fromEntries(Object.entries(selected).map(([k,v])=>[k,[...v]]))});
+  saveDiscoveryState('choose',{scope:scope.value,sort:sort?.value,visible,language:lang,selected:Object.fromEntries(Object.entries(selected).map(([k,v])=>[k,[...v]]))});
+  updateLanguageURL(lang,scope.value);
  }
  for(const key of Object.keys(options)){if(key==='topic')continue;const available=new Set(all.flatMap(o=>valsFor(o,key)));options[key]=options[key].filter(o=>available.has(o.value))}
  refreshOptions();
@@ -136,7 +164,8 @@ function matches(o,key){const wanted=[...selected[key]];return !wanted.length||w
  document.querySelector('#chooserFilters').addEventListener('click',e=>{const b=e.target.closest('button[data-remove]');if(!b)return;const key=b.dataset.remove;selected[key].delete(b.dataset.value);drawOptions(key);drawSelected(key);render(true)});
  scope.addEventListener('change',()=>{refreshOptions();drawOptions('topic');drawSelected('topic');render(true)});
  sort?.addEventListener('change',()=>render(true));
- document.querySelector('#resetFilters').addEventListener('click',()=>{for(const k of Object.keys(selected)){selected[k].clear();drawOptions(k);drawSelected(k)}render(true)});
+ language?.addEventListener('change',()=>{lang=language.value;render(true)});
+ document.querySelector('#resetFilters').addEventListener('click',()=>{lang='';for(const k of Object.keys(selected)){selected[k].clear();drawOptions(k);drawSelected(k)}render(true)});
  render();
 })();
 // Viewport-aware multi-selects. Keep native details/summary and checkbox semantics.
