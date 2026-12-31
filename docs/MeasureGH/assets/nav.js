@@ -18,3 +18,12 @@
  window.addEventListener('resize',()=>{if(window.innerWidth>780)closeMenu()});
  window.addEventListener('pageshow',e=>{if(e.persisted){closeSearch();closeMenu()}});
 })();
+
+;(()=>{
+ const details=document.querySelector('details#translations');
+ if(!details)return;
+ const open=()=>{if(location.hash==='#translations'){details.open=true;details.scrollIntoView({block:'start'})}};
+ window.addEventListener('hashchange',open);
+ document.querySelectorAll('a[href="#translations"]').forEach(a=>a.addEventListener('click',()=>{details.open=true}));
+ if(location.hash==='#translations')requestAnimationFrame(open);
+})();

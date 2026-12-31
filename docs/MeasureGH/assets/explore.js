@@ -1,6 +1,6 @@
-const BASE='/';const RELEASE='V5.7.16';let CATALOG=[];let activeTranslationLanguage='';
+const BASE='/MeasureGH/';const RELEASE='V5.7.19';let CATALOG=[];let activeTranslationLanguage='';
 const assetURL=name=>BASE+'assets/'+name+'?v='+RELEASE;
-async function loadCatalog(){if(CATALOG.length)return CATALOG;CATALOG=await fetch(assetURL('catalog.json'),{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Catalogue unavailable');return r.json()});return CATALOG}
+async function loadCatalog(){if(CATALOG.length)return CATALOG;CATALOG=await fetch(assetURL('catalog.json'),{cache:'default'}).then(r=>{if(!r.ok)throw Error('Catalogue unavailable');return r.json()});return CATALOG}
 function esc(s){return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
 function typeLabel(o){if(o.screeningRole==='Introductory questions')return 'Introductory question';if(o.screeningRole==='Population survey probes')return 'Population survey probe';return {'Instruments':'Instrument','Assessments & monitoring approaches':'Assessment / monitoring approach','Indicators & metrics':'Indicator / metric'}[o.approach]||o.approach||'Measurement option'}
 function card(o){
@@ -9,7 +9,7 @@ function card(o){
  const scopeLabel=o.measurementScope==='GAMBLING_FOCUSED'?'Gambling-focused':o.measurementScope==='BROADER'?'Broader measure':'';
  const impact=o.academicImpact;
  const citations=impact?`<div class="result-attribute"><strong>Citations:</strong> <span title="${esc([impact.database,impact.retrievedDate?`retrieved ${impact.retrievedDate}`:''].filter(Boolean).join(' · '))}">${impact.count==null?'Not available':Number(impact.count).toLocaleString('en-GB')}</span>${impact.attributedForm&&impact.count!=null?` <span class="result-attribution">(${esc(impact.attributedForm)})</span>`:''}</div>`:'';
- return `<a class="result-card" data-citations="${impact?.count??''}" href="${esc(href)}"><h2>${isFamily?`<span class="family-marker">${groupedIndicator?'Group':'Family'}</span> `:''}${esc(o.name)}${o.acronym?` <span class="small-note">(${esc(o.acronym)})</span>`:''}</h2><p>${esc(o.primaryConstruct||o.subtype||o.approach)}</p><div class="result-meta"><div class="result-attribute"><strong>Collection:</strong> ${esc(scopeLabel)}</div><div class="result-attribute"><strong>Type:</strong> ${isFamily?`Related ${groupedIndicator?'indicators':'measures'} (${(o.memberOptions||[]).length} options)` :esc(typeLabel(o))}</div>${!isFamily&&o.lengthLabel?`<div class="result-attribute"><strong>Length:</strong> ${esc(o.lengthLabel)}</div>`:''}${citations}${activeTranslationLanguage&&(o.translationLanguages||[]).includes(activeTranslationLanguage)?`<div class="result-attribute"><strong>Translation:</strong> ${esc(activeTranslationLanguage)}</div>`:''}</div></a>`
+ return `<a class="result-card" data-citations="${impact?.count??''}" href="${esc(href)}"><h2>${isFamily?`<span class="family-marker">${groupedIndicator?'Group':'Family'}</span> `:''}${esc(o.name)}${o.acronym?` <span class="small-note">(${esc(o.acronym)})</span>`:''}</h2><p>${esc(o.primaryConstruct||o.subtype||o.approach)}</p><div class="result-meta"><div class="result-attribute"><strong>Collection:</strong> ${esc(scopeLabel)}</div><div class="result-attribute"><strong>Type:</strong> ${isFamily?`Related ${groupedIndicator?'indicators':'measures'} (${(o.memberOptions||[]).length} options)` :esc(typeLabel(o))}</div>${!isFamily&&o.lengthLabel?`<div class="result-attribute"><strong>Length:</strong> ${esc(o.lengthLabel)}</div>`:''}${citations}${activeTranslationLanguage&&(o.translationLanguages||[]).includes(activeTranslationLanguage)?`<div class="result-attribute"><strong>Documented translation:</strong> ${esc(activeTranslationLanguage)}</div>`:''}</div></a>`
 }
 function familyCard(o){
  const n=o.matchingCount||(o.memberOptions||[]).length,groupedIndicator=o.groupKind==='indicator_group';
@@ -113,7 +113,7 @@ function updateLanguageURL(lang,scope){
 let PUBLIC_SEARCH=new Map();
 function fullNorm(value){return String(value??'').normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim().replace(/\s+/g,' ')}
 async function loadPublicSearch(all){
- const data=await fetch(assetURL('public-search.json'),{cache:'no-store'}).then(r=>r.json());
+ const data=await fetch(assetURL('public-search.json'),{cache:'default'}).then(r=>{if(!r.ok)throw Error('Full-text index unavailable');return r.json()});
  if(!data||typeof data!=='object'||Array.isArray(data))throw Error('Invalid public index');
  const forms=exactFormOptions(all);
  if(forms.some(o=>typeof data[o.slug]!=='string'||!data[o.slug]))throw Error('Incomplete public index');
@@ -158,9 +158,13 @@ function discoveryScore(o,query){
    return `<strong title="${esc(impactHelp)}">${esc(count)}</strong><span class="impact-subnote"${uncertainty}>${esc(role)} · ${pub}</span>${src?`<span class="impact-subnote">${esc(src)}</span>`:''}`;
  }
 
+function formAccessCell(o){
+   const link=o.formAccess;
+   return link&&/^https?:\/\//i.test(link.url)?'<a class="compare-form-link" href="'+esc(link.url)+'" target="_blank" rel="noopener">'+esc(link.label)+' ↗</a>':'—';
+ }
 function comparisonTable(os){
-   const fields=[['Collection','measurementScope'],['Approach','approach'],['Type','subtype'],['Length / structure','lengthLabel'],['Primary outcome / construct','primaryConstruct'],['Population / setting','population'],['Information source','respondent'],['Intended use','intendedUse'],['Recall / window','recall'],['Administration','administration'],['Scoring / output / derivation','output'],['Access / licence','accessLicence'],['Academic impact','academicImpact']];
-   return `<p class="compare-swipe-hint">Comparison describes differences; it does not establish score equivalence, validity or permission to administer. Check the individual evidence and access notes. Scroll the table sideways to view every column.</p><div class="compare-scroll" tabindex="0" role="region" aria-label="Scrollable comparison table"><table class="compare-table"><thead><tr><th scope="col">Feature</th>${os.map(o=>`<th scope="col"><a href="${esc(o.href)}">${esc(o.name)}</a></th>`).join('')}</tr></thead><tbody>${fields.map(([lab,k])=>`<tr><th scope="row">${lab}</th>${os.map(o=>`<td>${k==='academicImpact'?impactCell(o):esc(k==='measurementScope'?(o[k]==='GAMBLING_FOCUSED'?'Gambling-focused measures':'Broader measures used in gambling research'):(o[k]||'—'))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+   const fields=[['Collection','measurementScope'],['Approach','approach'],['Type','subtype'],['Length / structure','lengthLabel'],['Primary outcome / construct','primaryConstruct'],['Population / setting','population'],['Information source','respondent'],['Intended use','intendedUse'],['Recall / window','recall'],['Administration','administration'],['Scoring / output / derivation','output'],['Questionnaire / form','formAccess'],['Access / licence','accessLicence'],['Academic impact','academicImpact']];
+   return `<p class="compare-swipe-hint">Comparison describes differences; it does not establish score equivalence, validity or permission to administer. Check the individual evidence and access notes. Scroll the table sideways to view every column.</p><div class="compare-scroll" tabindex="0" role="region" aria-label="Scrollable comparison table"><table class="compare-table"><thead><tr><th scope="col">Feature</th>${os.map(o=>`<th scope="col"><a href="${esc(o.href)}">${esc(o.name)}</a></th>`).join('')}</tr></thead><tbody>${fields.map(([lab,k])=>`<tr><th scope="row">${lab}</th>${os.map(o=>`<td>${k==='academicImpact'?impactCell(o):k==='formAccess'?formAccessCell(o):esc(k==='measurementScope'?(o[k]==='GAMBLING_FOCUSED'?'Gambling-focused measures':'Broader measures used in gambling research'):(o[k]||'—'))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 
 /* Unified discovery: exact-form search/facets, family browse, and a shared shortlist. */
@@ -174,7 +178,7 @@ function comparisonTable(os){
  let quickMode=params.get('quick')==='1';
  function updateDisclosureLabel(){ $('#discoveryFilterToggleText').textContent=disclosure.open?'Hide filters':'Show filters'; }
  disclosure.open=typeof saved?.filtersOpen==='boolean'?saved.filtersOpen:!quickMode;
- if(quickMode)discoveryPanel.insertBefore(searchField,disclosure);
+ if(quickMode)discoveryPanel.insertBefore(searchField,$('#resultOverview'));
  updateDisclosureLabel();
  function updateSearchHeading(){
    const term=q.value.trim(),panel=$('#activeSearchSummary'),heading=$('#activeSearchText');
@@ -183,10 +187,13 @@ function comparisonTable(os){
    panel.hidden=!term;
  }
  updateSearchHeading();
- const all=await loadCatalog();
- const taxonomy=await fetch(assetURL('discovery-taxonomy.json'),{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Taxonomy unavailable');return r.json()});
- let indexAvailable=true;
- try{await loadPublicSearch(all)}catch(e){indexAvailable=false;console.warn('Full-text search unavailable',e)}
+ const [all,taxonomy]=await Promise.all([loadCatalog(),fetch(assetURL('discovery-taxonomy.json'),{cache:'default'}).then(r=>{if(!r.ok)throw Error('Taxonomy unavailable');return r.json()})]);
+ let indexState='idle';
+ function ensureSearchIndex(){
+   if(indexState!=='idle')return;
+   indexState='loading';
+   loadPublicSearch(all).then(()=>{indexState='ready'},e=>{indexState='failed';console.warn('Full-text search unavailable',e)}).then(()=>{if(q.value.trim())render(false)});
+ }
  const forms=exactFormOptions(all);
  const bySlug=new Map(forms.filter(o=>o.entityType==='measure'&&o.compareSelectable===true&&o.measureId).map(o=>[o.slug,o]));
  const shortlist=window.MeasureGHShortlist;
@@ -243,7 +250,7 @@ function comparisonTable(os){
  function clearKeyword(){
    q.value='';
    if(quickMode){
-     quickMode=false;disclosure.open=true;discoveryPanel.insertBefore(disclosure,searchField);updateDisclosureLabel();
+     quickMode=false;disclosure.open=true;discoveryPanel.insertBefore($('#resultOverview'),searchField);discoveryPanel.insertBefore(disclosure,searchField);updateDisclosureLabel();
    }
  }
  const match=(o,k)=>!selected[k].size||valsFor(o,k).some(v=>selected[k].has(v));
@@ -269,15 +276,16 @@ function comparisonTable(os){
      else if(k==='approach')$('#approachOptions').dataset.active=String(active);
      else if(k!=='topic')$(`details[data-key="${k}"]`).dataset.active=String(active);
    }
-   const activeFacetCount=keys.filter(k=>selected[k].size).length+Number(Boolean(lang));
+   const activeFacetCount=keys.reduce((n,k)=>n+selected[k].size,0)+Number(Boolean(lang));
+   const activeCount=activeFacetCount+Number(Boolean(q.value.trim()));
    $('#filterStatus').hidden=quickMode&&!activeFacetCount;
    const scopeLabel=scope==='ALL'?'All measures':scope==='BROADER'?'Broader measures':'Gambling-focused measures';
-   $('#discoveryFilterState').textContent=scopeLabel+(activeFacetCount?' · '+activeFacetCount+' filter'+(activeFacetCount===1?'':'s')+' active':'');
-   const extraCount=['length','setting','source'].filter(k=>selected[k].size).length+Number(Boolean(lang));
+   $('#discoveryFilterState').textContent=scopeLabel+(activeCount?' · '+activeCount+' selection'+(activeCount===1?'':'s')+' active':'');
+   const extraCount=identityKeys.reduce((n,k)=>n+selected[k].size,0)+Number(Boolean(lang));
    $('#extraFilterSummary').textContent='More filters'+(extraCount?' ('+extraCount+' active)':'');
  }
  function updateFacets(score,term){
-   for(const b of document.querySelectorAll('[data-scope]'))b.setAttribute('aria-pressed',String(b.dataset.scope===scope));
+   syncCollections();
    const topicCandidates=forms.filter(o=>inScope(o)&&filtersMatch(o,'topic')&&(!term||score(o)>0));
    const counts=new Map();for(const o of topicCandidates)for(const t of o.topicIds||[])counts.set(t,(counts.get(t)||0)+1);
    $('#topicOptions').innerHTML=topics.filter(t=>scope==='ALL'||scope===t.scope).map(t=>{
@@ -330,13 +338,15 @@ function comparisonTable(os){
    const group=o.entityType==='group';
    const info=featureInfo(o);
    const html=family?familyCard(o):card(o);
+   const translationLink=!group&&!family&&activeTranslationLanguage&&(o.translationLanguages||[]).includes(activeTranslationLanguage)?
+     '<a class="result-translation-link" href="'+esc(o.href+'#translations')+'">View translation evidence →</a>':'';
    const compareButton=f=>`<button type="button" class="compare-toggle" data-compare="${esc(f.slug)}" aria-label="Add ${esc(f.name)} to comparison" aria-pressed="false">＋ Compare</button>`;
    let add=bySlug.has(o.slug)&&!group?`<div class="result-action">${compareButton(o)}</div>`:'';
    if(group&&!family){
      const members=(o.memberOptions||[]).filter(m=>bySlug.has(m.slug)&&inScope(m));
      if(members.length)add=`<details class="family-compare-options"><summary>Compare individual forms (${members.length})</summary><div class="family-compare-list">${members.map(m=>`<div class="family-compare-row"><a href="${esc(m.href)}">${esc(m.acronym||m.name)}${directFeatures(m).length?'<span class="member-featured">Featured</span>':''}</a>${compareButton(m)}</div>`).join('')}</div></details>`;
    }
-   return `<article class="discovery-result${info.kind?' featured-result':''}" data-featured="${info.kind}">${featureBadge(info)}${html}${add}</article>`;
+   return `<article class="discovery-result${info.kind?' featured-result':''}" data-featured="${info.kind}">${featureBadge(info)}${html}${translationLink}${add}</article>`;
  }
  // All collections share one ranked grid. Separate collection sections would
  // put lower-ranking results ahead of exact matches or featured measures in
@@ -351,7 +361,7 @@ function comparisonTable(os){
    $('#defaultSortOption').textContent=hasTerm?'Relevance':'Featured first';
    option.hidden=!hasTerm;option.disabled=!hasTerm;
    if(!hasTerm&&sort.value==='featured')sort.value='default';
-   $('#sortExplanation').textContent=sort.value==='most-cited'?'Citation counts, highest first; unavailable counts last.':sort.value==='alphabetical'?'Measure names, A–Z.':sort.value==='featured'||!hasTerm?'Featured measures first, then others; each by citation count, with unavailable counts last.': 'Direct name and keyword matches first; featured status and citations break ties.';
+   $('#sortExplanation').textContent=sort.value==='most-cited'?'Citation counts, highest first; unavailable counts last.':sort.value==='alphabetical'?'Measure names, A–Z.':sort.value==='featured'||!hasTerm?'Featured measures first, then others; each by citation count, with unavailable counts last.': 'Direct names first, then the main form of an exact family name or acronym; featured status and citations break ties.';
  }
  function order(rows,score,term){
    const compare=sort.value==='most-cited'?citations:sort.value==='alphabetical'?alphabetical:sort.value==='featured'||!term?featureOrder:(a,b)=>score(b)-score(a)||featureOrder(a,b);
@@ -364,6 +374,16 @@ function comparisonTable(os){
    if(term){
      for(const g of all.filter(o=>o.entityType==='group'&&searchScore(o,term)>=72)){
        for(const f of g.memberOptions||[])if(!scores.get(f.measureId))scores.set(f.measureId,71);
+     }
+     // Exact names still score 120. An exact family name or parenthetical
+     // acronym gives its already designated main form 119, above derivatives.
+     const query=searchNorm(term);
+     for(const g of all.filter(o=>o.entityType==='group'&&o.defaultFormId)){
+       const acronym=String(g.name||'').match(/\(([^()]*)\)\s*$/);
+       const aliases=acronym?acronym[1].split(/[/,;]/).map(searchNorm):[];
+       if(searchNorm(g.name)===query||aliases.includes(query)){
+         scores.set(g.defaultFormId,Math.max(119,scores.get(g.defaultFormId)||0));
+       }
      }
    }
    return o=>scores.get(o.measureId)||0;
@@ -385,11 +405,14 @@ function comparisonTable(os){
  const guideKey=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().replace(/\bharms\b/g,'harm').replace(/^measuring /,'');
  function renderGuides(term){
    const query=guideKey(term);
-   const guides=TOPIC_GUIDES.filter(g=>{
+   const direct=TOPIC_GUIDES.filter(g=>{
      if(scope!=='ALL'&&g.scope!==scope)return false;
      if(selected.topic.size)return selected.topic.has(g.topic_id);
      return query&&[g.title,topicLabel(g.topic_id),...(guideAliases[g.topic_id]||[])].some(label=>guideKey(label)===query);
    });
+   const affected=TOPIC_GUIDES.find(g=>g.topic_id==='gf-affected');
+   const guides=[...direct];
+   if(selected.perspective.has('Affected others')&&direct.some(g=>g.topic_id==='gf-harm')&&affected&&!guides.includes(affected))guides.push(affected);
    const panel=$('#topicGuides');
    const html=guides.length?`<p class="topic-guide-label">${guides.length===1?'Related topic summary':'Related topic summaries'}</p><div class="topic-guide-list">${guides.map(g=>`<a class="topic-guide-link topic-tone-${esc(g.tone)}" href="${esc(BASE+'topics/'+g.slug+'/')}">${g.iconHtml}<span class="topic-guide-copy"><strong>${esc(g.displayTitle)}</strong><span class="guide-description">${esc(g.description)}</span><span class="guide-cta">Read topic summary →</span></span></a>`).join('')}</div>`:'';
    if(panel.innerHTML!==html)panel.innerHTML=html;
@@ -397,7 +420,19 @@ function comparisonTable(os){
  }
  function render(reset=false){
    if(reset)visible=24;
-   const term=q.value.trim(),score=computeSearch(term);
+   const term=q.value.trim();
+   if(term&&(indexState==='idle'||indexState==='loading')){
+     syncCollections();ensureSearchIndex();
+     updateSearchHeading();updateSortUI(term);updateFacetChips();renderGuides(term);
+     $('#count').textContent='Searching…';
+     $('#overviewCount').textContent='Searching…';$('#overviewExact').textContent='';
+     $('#resultDetail').textContent='Loading full-text search.';
+     $('#viewResults').disabled=true;more.hidden=true;
+     $('#lifetimeNote').hidden=!selected.recall.has('Lifetime');
+     results.innerHTML='<p class="empty" role="status">Searching the measure descriptions and evidence…</p>';
+     syncURL();renderShortlist(false);return;
+   }
+   const score=computeSearch(term);
    updateSearchHeading();updateSortUI(term);updateFacets(score,term);updateFacetChips();renderGuides(term);
    activeTranslationLanguage=lang;
    const narrowed=Boolean(term||lang||keys.some(k=>selected[k].size));
@@ -417,7 +452,11 @@ function comparisonTable(os){
    // A browse card may represent several exact forms; count unique form IDs,
    // not summed family membership (a form can appear in more than one group).
    const representedCount=groupCount?exactFormOptions(rows).filter(o=>inScope(o)).length:rows.length;
-   $('#resultDetail').textContent=[groupCount?`${representedCount} individual measures and forms represented (related forms grouped)`:'',`Showing ${shown.length} of ${rows.length}`,familyRows.length?`${familyRows.length} related families below`:'',!indexAvailable&&term?'Full-text search temporarily unavailable':''].filter(Boolean).join(' · ');
+   $('#overviewCount').textContent=$('#count').textContent;
+   $('#overviewExact').textContent=groupCount?representedCount+' individual measures and forms':'';
+   $('#viewResults').disabled=false;
+   $('#lifetimeNote').hidden=!selected.recall.has('Lifetime');
+   $('#resultDetail').textContent=[groupCount?`${representedCount} individual measures and forms represented (related forms grouped)`:'',`Showing ${shown.length} of ${rows.length}`,familyRows.length?`${familyRows.length} related families below`:'',indexState==='failed'&&term?'Full-text search temporarily unavailable; results use names and catalogue information only.':''].filter(Boolean).join(' · ');
    const familySection=familyRows.length?`<section class="collection-results family-search-results"><h3>Related measure families (${familyRows.length})</h3><p class="small-note">Open a family to see its forms and differences.</p><div class="result-grid">${familyRows.map(g=>wrappedCard(g,true)).join('')}</div></section>`:'';
    results.innerHTML=renderRows(shown)||( '<div class="empty"><strong>No matching options in this collection.</strong><p>Try removing a filter or changing the collection. This does not establish that no such measure exists.</p></div>');
    results.innerHTML+=familySection;
@@ -449,7 +488,17 @@ function comparisonTable(os){
  window.addEventListener('measuregh-shortlist',()=>{chosen=shortlist.read().filter(s=>bySlug.has(s));syncURL();renderShortlist()});
  window.addEventListener('pageshow',e=>{if(e.persisted){chosen=shortlist.read().filter(s=>bySlug.has(s));syncURL();renderShortlist()}});
  function changeScope(next){scope=next;for(const t of selected.topic)if(scope!=='ALL'&&topics.find(x=>x.id===t)?.scope!==scope)selected.topic.delete(t);render(true)}
- $('#scopeOptions').addEventListener('click',e=>{const b=e.target.closest('[data-scope]');if(b)changeScope(b.dataset.scope)});
+ function syncCollections(){
+   for(const box of document.querySelectorAll('[data-scope]')){
+     box.checked=scope==='ALL'||box.dataset.scope===scope;
+     box.disabled=box.checked&&scope!=='ALL';
+   }
+ }
+ $('#scopeOptions').addEventListener('change',()=>{
+   const picked=[...document.querySelectorAll('[data-scope]')].filter(b=>b.checked);
+   if(!picked.length){syncCollections();return}
+   changeScope(picked.length===2?'ALL':picked[0].dataset.scope);
+ });
  $('#approachOptions').addEventListener('change',e=>{
    const input=e.target.closest('input[data-approach]');if(!input||!choices.approach.includes(input.value))return;
    const next=new Set(selected.approach.size?selected.approach:choices.approach);
@@ -477,6 +526,7 @@ function comparisonTable(os){
  $('#activeFilters').addEventListener('click',e=>{const b=e.target.closest('[data-remove]');if(!b)return;const k=b.dataset.remove;if(k==='q')clearKeyword();else if(k==='language')lang='';else selected[k].delete(b.dataset.value);render(true);$('#resetExplore').focus()});
  $('#clearKeywordSearch').addEventListener('click',()=>{clearKeyword();render(true);$('.page-title').focus()});
  q.addEventListener('input',()=>render(true));sort.addEventListener('change',()=>render(true));language.addEventListener('change',()=>{lang=language.value;render(true)});
+ $('#viewResults').addEventListener('click',()=>{$('#count').focus({preventScroll:true});$('.result-section').scrollIntoView({block:'start',behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches?'instant':'smooth'})});
  $('#resetExplore').addEventListener('click',()=>{clearKeyword();lang='';keys.forEach(k=>selected[k].clear());render(true)});
  more.addEventListener('click',()=>{visible+=24;render()});
  results.addEventListener('click',e=>{const b=e.target.closest('[data-compare]');if(b&&!b.disabled){const s=b.dataset.compare;changeShortlist(chosen.includes(s)?chosen.filter(x=>x!==s):[...chosen,s]);return}if(e.target.closest('[data-all-collections]'))changeScope('ALL')});
@@ -484,7 +534,7 @@ function comparisonTable(os){
  $('#clearComparison').addEventListener('click',()=>{compareOpen=false;changeShortlist([]);$('#count').focus()});
  $('#showComparison').addEventListener('click',()=>{if(chosen.length<2)return;compareOpen=true;syncURL();renderShortlist();$('#comparisonHeading').focus();$('#comparisonPanel').scrollIntoView({block:'start',behavior:'smooth'})});
  $('#closeComparison').addEventListener('click',()=>{compareOpen=false;syncURL();renderShortlist();$('#count').focus();$('.result-section').scrollIntoView({block:'start',behavior:'smooth'})});
- if(lang||selected.source.size||selected.setting.size||selected.length.size)$('#extraFilters').open=true;
+ if(lang||identityKeys.some(k=>selected[k].size))$('#extraFilters').open=true;
  render();
  if(saved?.scrollY)requestAnimationFrame(()=>window.scrollTo(0,saved.scrollY));
  else if(compareOpen)requestAnimationFrame(()=>$('#comparisonPanel').scrollIntoView({block:'start',behavior:'instant'}));

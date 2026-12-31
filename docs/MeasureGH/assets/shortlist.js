@@ -1,6 +1,6 @@
 /* Shared, session-scoped shortlist; no scientific eligibility inferred here. */
 (()=>{
- const BASE='/';
+ const BASE='/MeasureGH/';
  const KEY='measuregh.shortlist.v570',LAST='measuregh.explore.v570';
  let memory=[];
  const clean=values=>[...new Set((Array.isArray(values)?values:[]).filter(s=>typeof s==='string'&&/^[a-z0-9-]+$/.test(s)))].slice(0,4);
